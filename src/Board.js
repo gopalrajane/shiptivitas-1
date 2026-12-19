@@ -10,9 +10,9 @@ export default class Board extends React.Component {
     const clients = this.getClients();
     this.state = {
       clients: {
-        backlog: clients.filter(client => !client.status || client.status === 'backlog'),
-        inProgress: clients.filter(client => client.status && client.status === 'in-progress'),
-        complete: clients.filter(client => client.status && client.status === 'complete'),
+        backlog: clients.map(client => ({ ...client, status: 'backlog' })),
+        inProgress: [],
+        complete: [],
       }
     }
     this.swimlanes = {
@@ -20,6 +20,32 @@ export default class Board extends React.Component {
       inProgress: React.createRef(),
       complete: React.createRef(),
     }
+  }
+  componentDidMount() {
+    const lanes = ['backlog', 'inProgress', 'complete'];
+    this.drake = Dragula(lanes.map(lane => this.swimlanes[lane].current));
+    this.drake.on('drop', (element, target, source, sibling) => {
+      const targetLane = lanes.find(lane => this.swimlanes[lane].current === target);
+      const sourceLane = lanes.find(lane => this.swimlanes[lane].current === source);
+      const id = element.dataset.id;
+      const nextId = sibling && sibling.dataset.id;
+      this.drake.cancel(true);
+      if (!targetLane || !sourceLane) return;
+      this.setState(({ clients }) => {
+        const moved = clients[sourceLane].find(client => String(client.id) === id);
+        if (!moved) return null;
+        const updated = { ...clients, [sourceLane]: clients[sourceLane].filter(client => client !== moved) };
+        const destination = [...updated[targetLane]];
+        const index = nextId ? destination.findIndex(client => String(client.id) === nextId) : -1;
+        const status = targetLane === 'inProgress' ? 'in-progress' : targetLane;
+        destination.splice(index < 0 ? destination.length : index, 0, { ...moved, status });
+        updated[targetLane] = destination;
+        return { clients: updated };
+      });
+    });
+  }
+  componentWillUnmount() {
+    if (this.drake) this.drake.destroy();
   }
   getClients() {
     return [
